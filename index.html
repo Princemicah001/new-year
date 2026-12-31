@@ -77,7 +77,6 @@
             pointer-events: none;
         }
 
-        /* Layers inside the gate */
         #gate-fireworks {
             position: absolute;
             inset: 0;
@@ -122,7 +121,6 @@
             }
         }
 
-        /* Burst-away when the countdown hits zero */
         .countdown-gate.bursting .snow-item {
             animation: snowBurst 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
         }
@@ -140,7 +138,6 @@
             }
         }
 
-        /* Gate content sits above the snowfall */
         .cd-content {
             position: relative;
             z-index: 3;
@@ -169,7 +166,6 @@
             text-shadow: 0 2px 18px rgba(255, 190, 90, 0.35);
         }
 
-        /* Shuffling love phrases */
         .cd-phrase {
             font-family: var(--font-body);
             font-style: italic;
@@ -249,7 +245,6 @@
             color: rgba(255, 255, 255, 0.42);
         }
 
-        /* Hide the entire love-letter while the gate is up */
         .stage.gated > *:not(.countdown-gate) {
             opacity: 0 !important;
             pointer-events: none !important;
@@ -1050,9 +1045,6 @@
     <script>
         /* =========================================================
            0. COUNTDOWN GATE — 2027-01-01 00:00:00 East Africa Time
-              Snowfall of hearts / flowers / gifts over gentle fireworks,
-              with 60+ love phrases shuffling through.
-              Bursts apart when the countdown hits zero.
         ========================================================= */
         const NEW_YEAR_EAT = new Date('2027-01-01T00:00:00+03:00');
         const cdGate = document.getElementById('countdown-gate');
@@ -1067,7 +1059,6 @@
         let phraseTimer = null;
         let letterStarted = false;
 
-        /* ---- 60+ shuffling love phrases ---- */
         const LOVE_PHRASES = [
             'Every day with you feels like a gift 💝',
             'You are my favourite hello and my hardest goodbye 💖',
@@ -1144,7 +1135,6 @@
             return arr;
         }
 
-        /* ---- Snowfall of hearts, flowers and gifts ---- */
         const SNOW_POOL = [
             '❤️','💖','💗','💘','💝','💞','💕','🤍','💛','💜',
             '🌹','🌷','🌸','🌺','💐','🏵️','🥀','🌼',
@@ -1160,13 +1150,13 @@
                 el.className = 'snow-item';
                 el.textContent = SNOW_POOL[Math.floor(Math.random() * SNOW_POOL.length)];
 
-                const size = 12 + Math.random() * 26;                 // 12–38px
-                const duration = 7 + Math.random() * 9;                // 7–16s fall
-                const delay = -Math.random() * duration;               // stagger
-                const left = Math.random() * 100;                      // 0–100%
-                const drift = (Math.random() - 0.5) * 160;             // sideways
-                const spin = (Math.random() - 0.5) * 720;              // rotation
-                const opacity = 0.55 + Math.random() * 0.4;            // 0.55–0.95
+                const size = 12 + Math.random() * 26;
+                const duration = 7 + Math.random() * 9;
+                const delay = -Math.random() * duration;
+                const left = Math.random() * 100;
+                const drift = (Math.random() - 0.5) * 160;
+                const spin = (Math.random() - 0.5) * 720;
+                const opacity = 0.55 + Math.random() * 0.4;
 
                 el.style.left = left + 'vw';
                 el.style.fontSize = size + 'px';
@@ -1181,7 +1171,6 @@
             gateSnow.appendChild(frag);
         }
 
-        /* ---- Shuffling phrases ---- */
         let phraseOrder = [];
         let phraseIdx = 0;
 
@@ -1198,7 +1187,6 @@
                 cdPhrase.textContent = text;
                 cdPhrase.classList.remove('swap-out');
                 cdPhrase.classList.add('swap-in');
-                // Force reflow so the swap-in transition runs
                 void cdPhrase.offsetWidth;
                 cdPhrase.classList.remove('swap-in');
             }, 560);
@@ -1212,7 +1200,7 @@
             phraseTimer = setInterval(nextPhrase, 3800);
         }
 
-        /* ---- Gate fireworks (gentle, behind the snowfall) ---- */
+        /* ---- Gate fireworks ---- */
         (function initGateFireworks() {
             const canvas = document.getElementById('gate-fireworks');
             if (!canvas) return;
@@ -1355,26 +1343,19 @@
             cdSecs.textContent  = pad2(s);
         }
 
-        /* Called when the countdown hits zero.
-           1. Burst the snowfall apart (hearts, flowers, gifts fly out).
-           2. Fade the gate.
-           3. Start the love letter. */
         function celebrateArrival() {
             if (letterStarted) return;
             letterStarted = true;
 
             if (phraseTimer) { clearInterval(phraseTimer); phraseTimer = null; }
 
-            // Burst the snowfall apart
             if (cdGate) cdGate.classList.add('bursting');
 
-            // Fade the gate shortly after the burst starts
             setTimeout(() => {
                 if (cdGate) cdGate.classList.add('lifted');
                 if (window.__stopGateFireworks) window.__stopGateFireworks();
             }, 900);
 
-            // Remove the gate from the DOM, then start the letter
             setTimeout(() => {
                 if (cdGate) cdGate.style.display = 'none';
                 if (stage) stage.classList.remove('gated');
@@ -1382,7 +1363,6 @@
             }, 2300);
         }
 
-        /* ---- Boot the gate ---- */
         function bootGate() {
             spawnSnow(64);
             startPhrases();
@@ -1617,19 +1597,34 @@
             const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
             let found = [];
 
+            // 1) Server endpoint /api/photos (works on Render)
             try {
-                const r = await fetch(DIR + 'manifest.json', { cache: 'no-store' });
+                const r = await fetch('/api/photos', { cache: 'no-store' });
                 if (r.ok) {
                     const data = await r.json();
-                    if (Array.isArray(data)) {
-                        found = data.filter(x => typeof x === 'string').map(x => {
-                            if (/^(https?:)?\/\//i.test(x) || x.startsWith('/')) return x;
-                            return DIR + x.replace(/^\.?\//, '');
-                        });
+                    if (data && Array.isArray(data.photos)) {
+                        data.photos.forEach(p => { if (p && p.url) found.push(p.url); });
                     }
                 }
             } catch (_) {}
 
+            // 2) /memories/manifest.json
+            if (!found.length) {
+                try {
+                    const r = await fetch(DIR + 'manifest.json', { cache: 'no-store' });
+                    if (r.ok) {
+                        const data = await r.json();
+                        if (Array.isArray(data)) {
+                            found = data.filter(x => typeof x === 'string').map(x => {
+                                if (/^(https?:)?\/\//i.test(x) || x.startsWith('/')) return x;
+                                return DIR + x.replace(/^\.?\//, '');
+                            });
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            // 3) Directory listing of /memories/
             if (!found.length) {
                 try {
                     const r = await fetch(DIR, { cache: 'no-store' });
@@ -1648,8 +1643,6 @@
                 } catch (_) {}
             }
 
-            found.sort();
-
             if (!found.length) {
                 found = ['photo1.jpg', 'photo2.jpg', 'photo3.jpg'].map(f => DIR + f);
             }
@@ -1660,7 +1653,9 @@
                 img.onerror = () => resolve(null);
                 img.src = src;
             })));
-            return checks.filter(Boolean);
+            const ok = checks.filter(Boolean);
+            console.log('[photos] found:', found.length, 'loaded:', ok.length);
+            return ok;
         }
 
         function buildFilm(container, photos) {
@@ -1697,7 +1692,7 @@
         })();
 
         /* =========================================================
-           4. Music — discover from repo via /api/music
+           4. Music — discover on load; play on first gesture
         ========================================================= */
         const bgMusic = document.getElementById('bg-music');
         if (bgMusic) {
@@ -1709,6 +1704,7 @@
         let order = [];
         let orderIdx = 0;
         let musicReady = false;
+        let musicUnlocked = false;
         let errCount = 0;
 
         function validUrl(u) {
@@ -1762,6 +1758,7 @@
             }
 
             out.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            console.log('[music] playlist:', out);
             return out;
         }
 
@@ -1780,15 +1777,25 @@
                 order = shuffleList(playlist);
                 orderIdx = 0;
             }
-            bgMusic.src = order[orderIdx++];
-            bgMusic.play().catch(() => {});
-        }
-
-        function nudgeMusic() {
-            if (musicReady && bgMusic && bgMusic.paused) {
-                bgMusic.play().catch(() => {});
+            const src = order[orderIdx++];
+            bgMusic.src = src;
+            const p = bgMusic.play();
+            if (p && typeof p.then === 'function') {
+                p.then(() => { musicUnlocked = true; }).catch(() => {});
             }
         }
+
+        function tryStartMusic() {
+            if (!musicReady || !bgMusic) return;
+            if (!bgMusic.paused) return;
+            if (!bgMusic.src) { nextTrack(); return; }
+            const p = bgMusic.play();
+            if (p && typeof p.then === 'function') {
+                p.then(() => { musicUnlocked = true; }).catch(() => {});
+            }
+        }
+
+        function nudgeMusic() { tryStartMusic(); }
 
         if (bgMusic) {
             bgMusic.addEventListener('ended', () => { errCount = 0; nextTrack(); });
@@ -1798,25 +1805,52 @@
             });
         }
 
-        async function startMusicFlow() {
+        async function prepareMusic() {
             playlist = await discoverMusic();
             order = shuffleList(playlist);
             orderIdx = 0;
             musicReady = true;
 
-            setTimeout(() => {
-                nextTrack();
-                const kick = () => {
-                    nudgeMusic();
-                    window.removeEventListener('pointerdown', kick);
-                    window.removeEventListener('keydown', kick);
-                    window.removeEventListener('touchstart', kick);
-                };
-                window.addEventListener('pointerdown', kick);
-                window.addEventListener('keydown', kick);
-                window.addEventListener('touchstart', kick);
-            }, 2000);
+            // Try immediately after 2s (works if autoplay is allowed)
+            setTimeout(() => { tryStartMusic(); }, 2000);
+
+            // Retry on every interaction until playback succeeds
+            const unlock = () => {
+                tryStartMusic();
+                if (musicUnlocked) {
+                    window.removeEventListener('pointerdown', unlock);
+                    window.removeEventListener('keydown', unlock);
+                    window.removeEventListener('touchstart', unlock);
+                    window.removeEventListener('click', unlock);
+                }
+            };
+            window.addEventListener('pointerdown', unlock);
+            window.addEventListener('keydown', unlock);
+            window.addEventListener('touchstart', unlock);
+            window.addEventListener('click', unlock);
         }
+
+        prepareMusic();
+
+        /* Prime the audio source as early as possible on first gesture */
+        (function primeAudioOnFirstGesture() {
+            const unlockOnce = () => {
+                if (bgMusic && musicReady && !bgMusic.src && playlist.length) {
+                    const first = order[orderIdx] || playlist[0];
+                    if (first) bgMusic.src = first;
+                    bgMusic.load();
+                }
+                tryStartMusic();
+                if (musicUnlocked) {
+                    window.removeEventListener('pointerdown', unlockOnce);
+                    window.removeEventListener('keydown', unlockOnce);
+                    window.removeEventListener('touchstart', unlockOnce);
+                }
+            };
+            window.addEventListener('pointerdown', unlockOnce);
+            window.addEventListener('keydown', unlockOnce);
+            window.addEventListener('touchstart', unlockOnce);
+        })();
 
         /* =========================================================
            5. Gentle background fireworks (slow, sparse, quiet)
@@ -2109,7 +2143,7 @@
                     .forEach(([x,y,r]) => el("circle", { cx: x, cy: y, r: r, fill: "url(#goldSphere)" }, bottomGroup));
             }
 
-            /* ---------------- Heart-shaped fireworks ---------------- */
+            /* ---- Heart-shaped fireworks ---- */
             const canvas = document.getElementById("fxCanvas");
             if (!canvas) return;
             const ctx = canvas.getContext("2d");
@@ -2301,7 +2335,9 @@
             runTypewriter();
             if (typeof startBackgroundFireworks === 'function') startBackgroundFireworks();
             if (typeof startFinalePoster === 'function') startFinalePoster();
-            startMusicFlow();
+            // Music is already running from the first gesture during the
+            // countdown; call nudgeMusic() once more as a safety net.
+            nudgeMusic();
         }
 
         /* Boot the gate on load */
