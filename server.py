@@ -1,29 +1,11 @@
 #!/usr/bin/env python3
 """
-Tiny static server for the New Year love letter.
+Static server for the New Year love letter (Render-ready).
 
-Features
---------
-• Serves the project folder over HTTP (so directory listings work and the
-  page can auto-discover photos in ./memories and music anywhere in the repo).
-• Exposes  GET /api/music  →  JSON list of every audio file found anywhere
-  inside the repository (recursively), with relative URLs ready to play.
-• Still supports the plain folder listing for /bgmusic if you prefer that.
-• No caching, extra MIME types, threaded.
-
-Usage
------
-    python server.py            # serves on http://localhost:8000
-    python server.py 8080       # custom port
-
-Project layout (example)
-------------------------
-    index.html
-    server.py
-    memories/           ← photos live HERE ONLY
-    bgmusic/            ← optional; music can live anywhere in the repo
-    songs/…             ← any folder works
-    audio/hello.mp3     ← even the repo root works
+• Serves the project folder over HTTP.
+• GET /api/music  →  JSON list of every audio file anywhere in the repo.
+• GET /api/photos →  JSON list of every image in ./memories only.
+• Reads PORT from the environment so it works on Render.
 """
 
 import json
@@ -31,9 +13,10 @@ import os
 import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import quote, urlparse
 
 AUDIO_EXT = {".mp3", ".m4a", ".ogg", ".oga", ".wav", ".aac", ".flac", ".opus"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"}
 SKIP_DIRS = {
     ".git", ".github", ".hg", ".svn", "node_modules",
     "__pycache__", ".venv", "venv", ".idea", ".vscode", "dist", "build",
@@ -42,13 +25,17 @@ SKIP_DIRS = {
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
-def find_audio_files(root: str):
-    """Recursively collect audio files under *root*, skipping hidden/build dirs."""
+def _walk(root, exts, start_dir=None, skip_top=None):
+    base = os.path.join(root, start_dir) if start_dir else root
+    if not os.path.isdir(base):
+        return []
     out = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+    for dirpath, dirnames, filenames in os.walk(base):
+        # Skip hidden/build dirs (but never skip the start_dir itself)
+        if os.path.abspath(dirpath) != os.path.abspath(base):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
         for name in filenames:
-            if os.path.splitext(name)[1].lower() in AUDIO_EXT:
+            if os.path.splitext(name)[1].lower() in exts:
                 abs_path = os.path.join(dirpath, name)
                 rel = os.path.relpath(abs_path, root).replace(os.sep, "/")
                 out.append(rel)
@@ -56,9 +43,16 @@ def find_audio_files(root: str):
     return out
 
 
-class Handler(SimpleHTTPRequestHandler):
-    """Static handler with /api/music and friendly MIME types."""
+def find_audio_files():
+    return _walk(ROOT, AUDIO_EXT)
 
+
+def find_photo_files():
+    # Photos ONLY from ./memories
+    return _walk(ROOT, IMAGE_EXT, start_dir="memories")
+
+
+class Handler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".webp": "image/webp",
@@ -82,32 +76,38 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("  %s — %s\n" % (self.address_string(), fmt % args))
 
-    # ------------------------------------------------------------------
-    # /api/music  →  {"tracks": [{"name": "...", "url": "/path/to/file.mp3"}, ...]}
-    # ------------------------------------------------------------------
     def do_GET(self):
-        path = urlparse(self.path).path
-        if path.rstrip("/") == "/api/music":
-            files = find_audio_files(ROOT)
-            payload = {
-                "tracks": [
-                    {"name": os.path.basename(rel), "url": "/" + quote(rel)}
-                    for rel in files
-                ],
+        path = urlparse(self.path).path.rstrip("/") or "/"
+
+        if path == "/api/music":
+            files = find_audio_files()
+            self._json({
+                "tracks": [{"name": os.path.basename(f), "url": "/" + quote(f)} for f in files],
                 "count": len(files),
-            }
-            body = json.dumps(payload).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            })
             return
+
+        if path == "/api/photos":
+            files = find_photo_files()
+            self._json({
+                "photos": [{"name": os.path.basename(f), "url": "/" + quote(f)} for f in files],
+                "count": len(files),
+            })
+            return
+
         super().do_GET()
+
+    def _json(self, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def main() -> None:
-    port = 8000
+    port = int(os.environ.get("PORT", 8000))
     if len(sys.argv) > 1:
         try:
             port = int(sys.argv[1])
@@ -115,25 +115,24 @@ def main() -> None:
             print(f"Invalid port: {sys.argv[1]!r}")
             sys.exit(1)
 
-    tracks = find_audio_files(ROOT)
     handler = partial(Handler, directory=ROOT)
-
     ThreadingHTTPServer.allow_reuse_address = True
+
+    tracks = find_audio_files()
+    photos = find_photo_files()
+
     with ThreadingHTTPServer(("0.0.0.0", port), handler) as httpd:
         print()
-        print("  ♥  New Year love letter — local server running")
+        print("  ♥  New Year love letter — server running")
         print(f"     URL    →  http://localhost:{port}/")
         print(f"     Folder →  {ROOT}")
         print()
-        print(f"     Music found in repo: {len(tracks)} file(s)")
+        print(f"     Photos in memories/: {len(photos)}")
+        for p in photos[:10]:
+            print(f"       • {p}")
+        print(f"     Music in repo: {len(tracks)}")
         for t in tracks[:10]:
             print(f"       • {t}")
-        if len(tracks) > 10:
-            print(f"       … and {len(tracks) - 10} more")
-        print()
-        print("     Photos are discovered ONLY from  memories/")
-        print("     Music is discovered from ANYWHERE in the repo")
-        print("     (hidden / build folders skipped). Refresh to rescan.")
         print()
         print("     Press Ctrl+C to stop.")
         print()
